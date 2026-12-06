@@ -93,3 +93,15 @@ class TestPurchaseIntegration(ProcureflowCase):
         orders.action_procureflow_select_offer()
         with self.assertRaises(UserError):
             request.action_cancel()
+
+    def test_dashboard_savings_and_top_vendors(self):
+        request = self._approve_fully(self._create_request([(self.laptop, 2)]))
+        orders = self._source(request, self.vendor_a | self.vendor_b)
+        orders.filtered(lambda o: o.partner_id == self.vendor_b).action_procureflow_select_offer()  # 1800 vs 1900
+        data = (
+            self.env["procureflow.request"]
+            .with_user(self.director)
+            .get_dashboard_data(period="month", department_id=self.department.id)
+        )
+        self.assertEqual(data["kpis"]["savings"], 100.0)
+        self.assertEqual(data["top_vendors"][0], {"name": "Vendor B", "amount": 1800.0})

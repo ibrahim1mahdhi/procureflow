@@ -1,0 +1,70 @@
+.o_pf_budget_gauge .o_pf_gauge_limit {
+    position: absolute;
+    top: -4px;
+    bottom: -4px;
+    width: 2px;
+    margin-left: -1px;
+    background-color: $danger;
+    border-radius: 1px;
+}
+
+.o_pf_steps {
+    --pf-step-todo: #{$gray-400};
+    --pf-step-done: #{$success};
+    --pf-step-current: #{$primary};
+    --pf-step-rejected: #{$danger};
+
+    .o_pf_step_dot {
+        flex: 0 0 auto;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        width: 1.75rem;
+        height: 1.75rem;
+        border-radius: 50%;
+        font-size: 0.8rem;
+        font-weight: 600;
+        color: #fff;
+        background-color: var(--pf-step-color, var(--pf-step-todo));
+    }
+
+    .o_pf_step_line {
+        height: 2px;
+        margin: 0 0.5rem;
+        background-color: var(--pf-step-color, var(--pf-step-todo));
+        opacity: 0.5;
+    }
+
+    .o_pf_step_body {
+        margin-top: 0.4rem;
+        min-width: 0;
+    }
+
+    .o_pf_step_label {
+        font-weight: 600;
+    }
+
+    .o_pf_step_todo {
+        --pf-step-color: var(--pf-step-todo);
+
+        .o_pf_step_label {
+            color: $text-muted;
+        }
+    }
+
+    .o_pf_step_done {
+        --pf-step-color: var(--pf-step-done);
+    }
+
+    .o_pf_step_rejected {
+        --pf-step-color: var(--pf-step-rejected);
+    }
+
+    .o_pf_step_current {
+        --pf-step-color: var(--pf-step-current);
+
+        .o_pf_step_dot {
+            box-shadow: 0 0 0 4px rgba($primary, 0.18);
+        }
+    }
+}

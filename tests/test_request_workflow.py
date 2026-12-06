@@ -120,10 +120,58 @@ class TestRequestWorkflow(ProcureflowCase):
 
     def test_dashboard_data(self):
         self._approve_fully(self._create_request([(self.mouse, 5)]))
-        data = self.env["procureflow.request"].with_user(self.director).get_dashboard_data()
+        data = self.env["procureflow.request"].with_user(self.director).get_dashboard_data(period="month")
         self.assertEqual(
-            set(data), {"currency_id", "kpis", "by_state", "spend", "budgets", "alert_threshold", "recent"}
+            set(data),
+            {
+                "currency_id",
+                "period",
+                "period_start",
+                "departments",
+                "kpis",
+                "by_state",
+                "spend",
+                "top_vendors",
+                "budgets",
+                "alert_threshold",
+                "recent",
+            },
         )
-        self.assertGreaterEqual(data["kpis"]["approved_month_count"], 1)
+        self.assertGreaterEqual(data["kpis"]["committed_count"], 1)
+        self.assertGreaterEqual(data["kpis"]["lead_time_hours"], 0)
         self.assertTrue(any(b["id"] == self.budget.id for b in data["budgets"]))
         self.assertEqual(len(data["spend"]["months"]), 6)
+
+        other = self.env["hr.department"].create({"name": "Empty Dept"})
+        filtered = self.env["procureflow.request"].with_user(self.director).get_dashboard_data(department_id=other.id)
+        self.assertEqual(filtered["kpis"]["committed_count"], 0)
+        self.assertFalse(filtered["budgets"])
+
+    def test_banner_counters(self):
+        self._create_request([(self.mouse, 1)])
+        submitted = self._create_request([(self.mouse, 1)])
+        submitted.with_user(self.requester).action_submit()
+        mine = self.env["procureflow.request"].with_user(self.requester).retrieve_dashboard()
+        self.assertEqual(mine["my"]["draft"], 1)
+        self.assertEqual(mine["my"]["in_approval"], 1)
+        self.assertFalse(mine["is_approver"])
+        manager = self.env["procureflow.request"].with_user(self.manager).retrieve_dashboard()
+        self.assertEqual(manager["approve"]["manager"], 1)
+
+    def test_late_filter(self):
+        request = self._create_request([(self.mouse, 1)])
+        request.date_request = request.date_request.replace(year=request.date_request.year - 1)
+        request.date_required = request.date_request
+        Request = self.env["procureflow.request"]
+        self.assertTrue(request.is_late)
+        self.assertIn(request, Request.search([("is_late", "=", True)]))
+        self.assertNotIn(request, Request.search([("is_late", "=", False)]))
+
+    def test_approval_steps(self):
+        request = self._create_request([(self.laptop, 6, 1000.0)])  # director level
+        self.assertEqual([s["key"] for s in request.get_approval_steps()], ["submit", "manager", "director", "result"])
+        self.assertEqual(request.get_approval_steps()[0]["status"], "current")
+        request.with_user(self.requester).action_submit()
+        request.with_user(self.manager).action_approve()
+        steps = {s["key"]: s["status"] for s in request.get_approval_steps()}
+        self.assertEqual(steps, {"submit": "done", "manager": "done", "director": "current", "result": "todo"})

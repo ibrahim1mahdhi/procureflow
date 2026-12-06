@@ -1,0 +1,45 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<templates xml:space="preserve">
+    <t t-name="procureflow.RequestBanner">
+        <div class="o_procureflow_banner container-fluid py-3 border-bottom bg-view" t-if="state.data">
+            <div class="d-flex flex-column flex-xl-row gap-3">
+                <div class="flex-grow-1">
+                    <div class="o_pf_banner_title">My Requests</div>
+                    <div class="o_pf_banner_row">
+                        <t t-foreach="myTiles" t-as="tile" t-key="tile.label">
+                            <button type="button" class="btn o_pf_tile" t-att-class="tileClass(tile)"
+                                    t-att-title="tile.label" t-on-click="() => this.applyFilters(tile.filters)">
+                                <span class="o_pf_tile_value" t-esc="tile.value"/>
+                                <span class="o_pf_tile_label" t-esc="tile.label"/>
+                            </button>
+                        </t>
+                    </div>
+                </div>
+                <div class="flex-grow-1" t-if="state.data.is_approver">
+                    <div class="o_pf_banner_title">To Approve</div>
+                    <div class="o_pf_banner_row">
+                        <t t-foreach="approveTiles" t-as="tile" t-key="tile.label">
+                            <button type="button" class="btn o_pf_tile" t-att-class="tileClass(tile)"
+                                    t-att-title="tile.label" t-on-click="() => this.applyFilters(tile.filters)">
+                                <span class="o_pf_tile_value" t-esc="tile.value"/>
+                                <span class="o_pf_tile_label" t-esc="tile.label"/>
+                            </button>
+                        </t>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </t>
+
+    <t t-name="procureflow.RequestListRenderer" t-inherit="web.ListRenderer" t-inherit-mode="primary">
+        <xpath expr="//div[hasclass('o_list_renderer')]" position="before">
+            <RequestBanner/>
+        </xpath>
+    </t>
+
+    <t t-name="procureflow.RequestKanbanRenderer" t-inherit="web.KanbanRenderer" t-inherit-mode="primary">
+        <xpath expr="//div[hasclass('o_kanban_renderer')]" position="before">
+            <RequestBanner/>
+        </xpath>
+    </t>
+</templates>

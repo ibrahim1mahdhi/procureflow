@@ -13,15 +13,20 @@
                 <filter name="my_requests" string="My Requests" domain="[('requester_id', '=', uid)]"/>
                 <filter name="to_approve" string="To Approve"
                         domain="['|', '&amp;', ('state', '=', 'manager_approval'), ('manager_user_id', '=', uid), ('state', '=', 'director_approval')]"/>
+                <filter name="to_approve_manager" string="Waiting for me (manager)"
+                        domain="[('state', '=', 'manager_approval'), ('manager_user_id', '=', uid), ('requester_id', '!=', uid)]"/>
+                <filter name="to_approve_director" string="Waiting for a director" domain="[('state', '=', 'director_approval')]"/>
                 <separator/>
                 <filter name="draft" string="Draft" domain="[('state', '=', 'draft')]"/>
                 <filter name="in_approval" string="In Approval" domain="[('state', 'in', ('manager_approval', 'director_approval'))]"/>
                 <filter name="approved" string="Approved" domain="[('state', 'in', ('approved', 'sourcing'))]"/>
                 <filter name="ordered" string="Ordered" domain="[('state', 'in', ('ordered', 'received'))]"/>
+                <filter name="to_receive" string="Awaiting Receipt" domain="[('state', '=', 'ordered')]"/>
                 <separator/>
                 <filter name="urgent" string="Urgent" domain="[('priority', '=', '1')]"/>
                 <filter name="exceptional" string="Budget Exceptions" domain="[('is_exceptional', '=', True)]"/>
                 <filter name="partially_received" string="Partially Received" domain="[('receipt_status', '=', 'partial')]"/>
+                <filter name="late" string="Late" domain="[('is_late', '=', True)]"/>
                 <separator/>
                 <filter name="date_request" string="Request Date" date="date_request"/>
                 <group>
@@ -39,14 +44,16 @@
         <field name="name">procureflow.request.list</field>
         <field name="model">procureflow.request</field>
         <field name="arch" type="xml">
-            <list decoration-muted="state in ('cancelled', 'rejected')" decoration-bf="priority == '1'" sample="1">
+            <list decoration-muted="state in ('cancelled', 'rejected')" decoration-bf="priority == '1'" sample="1"
+                  js_class="procureflow_request_list">
                 <field name="priority" widget="priority" optional="show" nolabel="1"/>
                 <field name="name" readonly="1"/>
                 <field name="title"/>
                 <field name="requester_id" widget="many2one_avatar_user"/>
                 <field name="department_id"/>
                 <field name="date_request"/>
-                <field name="date_required" optional="hide"/>
+                <field name="date_required" optional="show" widget="remaining_days"
+                       invisible="state in ('received', 'rejected', 'cancelled')"/>
                 <field name="approval_level" optional="hide"/>
                 <field name="is_exceptional" optional="hide"/>
                 <field name="amount_total" sum="Total" widget="monetary"/>
@@ -68,26 +75,44 @@
         <field name="name">procureflow.request.kanban</field>
         <field name="model">procureflow.request</field>
         <field name="arch" type="xml">
-            <kanban default_group_by="state" class="o_kanban_small_column" sample="1" quick_create="false">
+            <kanban default_group_by="state" class="o_kanban_small_column o_pf_request_kanban" sample="1"
+                    quick_create="false" highlight_color="kanban_color" js_class="procureflow_request_kanban">
                 <field name="currency_id"/>
                 <field name="budget_status"/>
+                <field name="is_exceptional"/>
+                <field name="is_late"/>
+                <progressbar field="activity_state" sum_field="amount_total"
+                             colors='{"planned": "success", "today": "warning", "overdue": "danger"}'/>
                 <templates>
                     <t t-name="card">
-                        <div class="d-flex justify-content-between">
-                            <field name="name" class="fw-bold"/>
+                        <div class="d-flex align-items-start justify-content-between gap-2">
+                            <div class="min-w-0">
+                                <div class="small text-muted"><field name="name"/></div>
+                                <field name="title" class="fw-bold fs-6 text-truncate d-block"/>
+                            </div>
                             <field name="priority" widget="priority"/>
                         </div>
-                        <field name="title" class="text-truncate"/>
-                        <div class="text-muted small">
-                            <field name="department_id"/>
+                        <div class="d-flex align-items-center gap-1 small text-muted mt-1">
+                            <i class="fa fa-sitemap" title="Department"/>
+                            <field name="department_id" class="text-truncate"/>
                         </div>
-                        <div class="d-flex justify-content-between align-items-center mt-2">
+                        <div class="d-flex flex-wrap gap-1 mt-2">
+                            <span t-if="record.budget_status.raw_value == 'exceeded' and !['received', 'rejected', 'cancelled'].includes(record.state.raw_value)"
+                                  class="badge rounded-pill text-bg-danger">Over budget</span>
+                            <span t-elif="record.budget_status.raw_value == 'warning' and !['received', 'rejected', 'cancelled'].includes(record.state.raw_value)"
+                                  class="badge rounded-pill text-bg-warning">Near budget limit</span>
+                            <span t-if="record.is_exceptional.raw_value" class="badge rounded-pill text-bg-light border">Exception</span>
+                            <field name="receipt_status" widget="badge" invisible="not receipt_status or receipt_status == 'pending'"
+                                   decoration-success="receipt_status == 'full'" decoration-warning="receipt_status == 'partial'"/>
+                        </div>
+                        <footer class="pt-2 mt-auto align-items-center">
                             <field name="amount_total" widget="monetary" class="fw-bold"/>
-                            <span t-if="record.budget_status.raw_value == 'exceeded'" class="badge text-bg-danger">Over budget</span>
-                        </div>
-                        <footer class="pt-1">
-                            <field name="activity_ids" widget="kanban_activity"/>
-                            <field name="requester_id" widget="many2one_avatar_user" class="ms-auto"/>
+                            <div class="d-flex align-items-center gap-2 ms-auto">
+                                <field name="date_required" widget="remaining_days"
+                                       invisible="not date_required or state in ('received', 'rejected', 'cancelled')"/>
+                                <field name="activity_ids" widget="kanban_activity"/>
+                                <field name="requester_id" widget="many2one_avatar_user"/>
+                            </div>
                         </footer>
                     </t>
                 </templates>
@@ -149,6 +174,7 @@
                             <field name="title" placeholder="e.g. Laptops for the new developers" readonly="state != 'draft'"/>
                         </h1>
                     </div>
+                    <widget name="procureflow_approval_steps" invisible="state == 'cancelled'"/>
 
                     <div class="alert alert-warning" role="alert" invisible="budget_status not in ('warning', 'exceeded') or state != 'draft'">
                         <strong invisible="budget_status != 'exceeded'">This request exceeds the department budget.</strong>
@@ -180,6 +206,11 @@
                             <field name="can_approve" invisible="1"/>
                         </group>
                     </group>
+                    <div class="row mb-3" invisible="budget_status == 'none' or state in ('rejected', 'cancelled')">
+                        <div class="col-lg-6 offset-lg-6">
+                            <widget name="procureflow_budget_gauge"/>
+                        </div>
+                    </div>
 
                     <notebook>
                         <page string="Products" name="lines">

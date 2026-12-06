@@ -85,6 +85,12 @@ class ProcureflowRequest(models.Model):
         [("none", "No Budget"), ("ok", "Within Budget"), ("warning", "Near Limit"), ("exceeded", "Over Budget")],
         compute="_compute_budget_info",
     )
+    budget_amount = fields.Monetary(compute="_compute_budget_info", string="Budget Amount")
+    budget_committed_others = fields.Monetary(
+        compute="_compute_budget_info", help="Budget already committed by the other requests of the department."
+    )
+    kanban_color = fields.Integer(compute="_compute_budget_info", help="Kanban highlight from the budget status.")
+    is_late = fields.Boolean(compute="_compute_is_late", search="_search_is_late")
 
     # ── Purchasing ──
     purchase_order_ids = fields.One2many("purchase.order", "procureflow_request_id", string="RFQs / Orders")
@@ -146,10 +152,13 @@ class ProcureflowRequest(models.Model):
             budget = Budget._get_active_budget(request.department_id, request.date_request, request.company_id)
             request.budget_id = budget.sudo(False)
             if not budget:
-                request.budget_remaining = 0.0
+                request.budget_remaining = request.budget_amount = request.budget_committed_others = 0.0
                 request.budget_status = "none"
+                request.kanban_color = 0
                 continue
             projected = request._projected_budget_consumption(budget)
+            request.budget_amount = budget.amount
+            request.budget_committed_others = projected - request.committed_amount
             request.budget_remaining = budget.amount - projected
             alert = request.company_id.procureflow_budget_alert_threshold / 100.0
             if projected > budget.amount:
@@ -158,6 +167,28 @@ class ProcureflowRequest(models.Model):
                 request.budget_status = "warning"
             else:
                 request.budget_status = "ok"
+            # Odoo color indexes: 1 = red, 2 = orange. Only open requests are highlighted.
+            open_request = request.state not in ("received", "rejected", "cancelled")
+            request.kanban_color = {"exceeded": 1, "warning": 2}.get(request.budget_status, 0) if open_request else 0
+
+    @api.depends("date_required", "state")
+    def _compute_is_late(self):
+        today = fields.Date.context_today(self)
+        for request in self:
+            request.is_late = bool(
+                request.date_required
+                and request.date_required < today
+                and request.state not in ("received", "rejected", "cancelled")
+            )
+
+    def _search_is_late(self, operator, value):
+        if operator not in ("=", "!=") or not isinstance(value, bool):
+            return NotImplemented
+        domain = [
+            ("date_required", "<", fields.Date.context_today(self)),
+            ("state", "not in", ("received", "rejected", "cancelled")),
+        ]
+        return domain if (operator == "=") == value else ["!", "&", *domain]
 
     # Purchase orders are read with sudo(): requesters and approvers usually have no purchase rights,
     # but the counts, committed amount and receipt status must still be correct for them.
@@ -424,36 +455,184 @@ class ProcureflowRequest(models.Model):
             "context": {"group_by": ["partner_id"], "create": False, "edit": False},
         }
 
-    # ───────────────────────── Dashboard ─────────────────────────
+    # ───────────────────────── List / kanban banner ─────────────────────────
 
     @api.model
-    def get_dashboard_data(self):
-        """Aggregated figures for the OWL dashboard (respects access rights and record rules)."""
-        company = self.env.company
-        currency = company.currency_id
-        today = fields.Date.context_today(self)
-        month_start = today.replace(day=1)
+    def retrieve_dashboard(self):
+        """Counters for the banner above the request list and kanban (one click = one search filter)."""
+        user = self.env.user
+        mine = [("requester_id", "=", user.id)]
+        count = self.search_count
+        to_approve_manager = [
+            ("state", "=", "manager_approval"),
+            ("manager_user_id", "=", user.id),
+            ("requester_id", "!=", user.id),
+        ]
+        is_director = self._user_is_director(user)
+        return {
+            "is_approver": user.has_group("procureflow.group_procureflow_manager"),
+            "my": {
+                "draft": count(mine + [("state", "=", "draft")]),
+                "in_approval": count(mine + [("state", "in", APPROVAL_STATES)]),
+                "approved": count(mine + [("state", "in", ("approved", "sourcing"))]),
+                "ordered": count(mine + [("state", "=", "ordered")]),
+                "late": count(mine + [("is_late", "=", True)]),
+            },
+            "approve": {
+                "manager": count(to_approve_manager),
+                "director": count([("state", "=", "director_approval")]) if is_director else 0,
+                "exceptional": count([("state", "in", APPROVAL_STATES), ("is_exceptional", "=", True)]),
+                "urgent": count([("state", "in", APPROVAL_STATES), ("priority", "=", "1")]),
+            },
+        }
 
-        requests = self.search([("company_id", "=", company.id)])
+    # ───────────────────────── Approval stepper (form widget) ─────────────────────────
+
+    def get_approval_steps(self):
+        """Steps shown by the approval stepper of the form: submitted → manager → director → approved."""
+        self.ensure_one()
+        logs = self.approval_log_ids.sorted("date")
+
+        def last(level):
+            return logs.filtered(lambda log: log.level == level)[-1:]
+
+        def avatar(user):
+            return f"/web/image/res.users/{user.id}/avatar_128" if user else False
+
+        rejected = self.state == "rejected"
+        steps = []
+
+        submit = last("submit")
+        steps.append(
+            {
+                "key": "submit",
+                "label": _("Submitted"),
+                "status": "done" if submit else ("current" if self.state == "draft" else "todo"),
+                "user": (submit.user_id or self.requester_id).name,
+                "avatar": avatar(submit.user_id or self.requester_id),
+                "date": fields.Datetime.to_string(submit.date) if submit else False,
+            }
+        )
+
+        if self.manager_user_id:
+            log = last("manager")
+            status = "todo"
+            if log:
+                status = "rejected" if log.decision == "rejected" else "done"
+            elif self.state == "manager_approval":
+                status = "current"
+            steps.append(
+                {
+                    "key": "manager",
+                    "label": _("Manager"),
+                    "status": status,
+                    "user": (log.user_id or self.manager_user_id).name,
+                    "avatar": avatar(log.user_id or self.manager_user_id),
+                    "date": fields.Datetime.to_string(log.date) if log else False,
+                }
+            )
+
+        if self.approval_level == "director":
+            log = last("director")
+            status = "todo"
+            if log:
+                status = "rejected" if log.decision == "rejected" else "done"
+            elif self.state == "director_approval":
+                status = "current"
+            steps.append(
+                {
+                    "key": "director",
+                    "label": _("Director"),
+                    "status": status,
+                    "user": log.user_id.name if log else _("Any director"),
+                    "avatar": avatar(log.user_id) if log else False,
+                    "date": fields.Datetime.to_string(log.date) if log else False,
+                }
+            )
+
+        approved = self.state in ("approved", "sourcing", "ordered", "received")
+        steps.append(
+            {
+                "key": "result",
+                "label": _("Rejected") if rejected else _("Approved"),
+                "status": "rejected" if rejected else ("done" if approved else "todo"),
+                "user": False,
+                "avatar": False,
+                "date": fields.Datetime.to_string(self.approved_date) if self.approved_date else False,
+            }
+        )
+        return steps
+
+    # ───────────────────────── Dashboard ─────────────────────────
+
+    def _period_start(self, period, today):
+        if period == "year":
+            return today.replace(month=1, day=1)
+        if period == "quarter":
+            return today.replace(month=3 * ((today.month - 1) // 3) + 1, day=1)
+        return today.replace(day=1)
+
+    @api.model
+    def get_dashboard_data(self, period="year", department_id=False):
+        """Aggregated figures for the OWL dashboard (respects access rights and record rules).
+
+        :param period: "month" | "quarter" | "year" — window for the amounts, lead time and savings
+        :param department_id: optional department filter
+        """
+        company = self.env.company
+        today = fields.Date.context_today(self)
+        start = self._period_start(period, today)
+
+        domain = [("company_id", "=", company.id)]
+        if department_id:
+            domain.append(("department_id", "=", department_id))
+        requests = self.search(domain)
+        in_period = requests.filtered(lambda r: r.date_request >= start)
+
         to_approve = requests.filtered(lambda r: r.state in APPROVAL_STATES and r._user_can_approve(self.env.user))
         in_approval = requests.filtered(lambda r: r.state in APPROVAL_STATES)
-        approved_month = requests.filtered(lambda r: r.approved_date and r.approved_date.date() >= month_start)
+        committed = in_period.filtered(lambda r: r.state in ("approved", "sourcing", "ordered", "received"))
         awaiting_receipt = requests.filtered(lambda r: r.state == "ordered")
+
+        # Average approval lead time (first submission → final approval), in hours
+        lead_times = []
+        for request in committed.filtered("approved_date"):
+            submit = request.approval_log_ids.filtered(lambda log: log.decision == "submitted").sorted("date")[:1]
+            if submit and request.approved_date >= submit.date:
+                lead_times.append((request.approved_date - submit.date).total_seconds() / 3600)
+        lead_time = sum(lead_times) / len(lead_times) if lead_times else 0.0
+
+        # Savings from competition: most expensive competing offer − selected offer (same request)
+        savings = 0.0
+        vendor_spend = {}
+        for request in committed:
+            orders = request.sudo().purchase_order_ids
+            selected = orders.filtered(lambda o: o.state == "purchase")
+            for order in selected:
+                vendor = order.partner_id.commercial_partner_id.display_name
+                amount = order.currency_id._convert(order.amount_untaxed, company.currency_id, company, today)
+                vendor_spend[vendor] = vendor_spend.get(vendor, 0.0) + amount
+            competitors = orders.filtered(lambda o: o.state == "cancel")
+            if selected and competitors:
+                savings += max(competitors.mapped("amount_untaxed")) - sum(selected.mapped("amount_untaxed"))
+        top_vendors = sorted(vendor_spend.items(), key=lambda item: item[1], reverse=True)[:6]
 
         state_labels = dict(self._fields["state"]._description_selection(self.env))
         by_state = [
             {
                 "state": state,
                 "label": state_labels[state],
-                "count": len(requests.filtered(lambda r, s=state: r.state == s)),
+                "count": len(in_period.filtered(lambda r, s=state: r.state == s)),
             }
             for state, _label in self._fields["state"].selection
         ]
 
-        # Monthly committed spend over the last 6 months, per department.
+        # Monthly committed spend over the last 6 months, per department (independent from the period filter)
+        month_start = today.replace(day=1)
         months = [(month_start - relativedelta(months=i)) for i in range(5, -1, -1)]
-        committed = requests.filtered(lambda r: r.state in ("approved", "sourcing", "ordered", "received"))
-        departments = committed.department_id
+        six_months = requests.filtered(
+            lambda r: r.state in ("approved", "sourcing", "ordered", "received") and r.date_request >= months[0]
+        )
         spend = {
             "months": [m.isoformat() for m in months],  # formatted client-side in the user's language
             "datasets": [
@@ -461,7 +640,7 @@ class ProcureflowRequest(models.Model):
                     "label": dept.name,
                     "data": [
                         sum(
-                            committed.filtered(
+                            six_months.filtered(
                                 lambda r, d=dept, m=m: (
                                     r.department_id == d
                                     and r.date_request.year == m.year
@@ -472,15 +651,16 @@ class ProcureflowRequest(models.Model):
                         for m in months
                     ],
                 }
-                for dept in departments
+                for dept in six_months.department_id
             ],
         }
 
         budgets = []
         if self.env["procureflow.budget"].has_access("read"):
-            for budget in self.env["procureflow.budget"].search(
-                [("company_id", "=", company.id), ("state", "=", "active")], order="department_id"
-            ):
+            budget_domain = [("company_id", "=", company.id), ("state", "=", "active")]
+            if department_id:
+                budget_domain.append(("department_id", "=", department_id))
+            for budget in self.env["procureflow.budget"].search(budget_domain, order="department_id"):
                 budgets.append(
                     {
                         "id": budget.id,
@@ -499,28 +679,43 @@ class ProcureflowRequest(models.Model):
                 "name": r.name,
                 "title": r.title,
                 "department": r.department_id.name,
+                "requester": r.requester_id.name,
+                "requester_id": r.requester_id.id,
                 "amount": r.amount_total,
                 "state": r.state,
                 "state_label": state_labels[r.state],
                 "priority": r.priority,
+                "is_late": r.is_late,
             }
-            for r in requests.sorted(lambda r: (r.create_date, r.id), reverse=True)[:8]
+            for r in requests.sorted(lambda r: (r.create_date, r.id), reverse=True)[:7]
         ]
+
+        departments = (
+            self.env["hr.department"].search_read([("company_id", "in", [company.id, False])], ["name"], order="name")
+            if self.env["hr.department"].has_access("read")
+            else []
+        )
 
         alert = company.procureflow_budget_alert_threshold
         return {
-            "currency_id": currency.id,
+            "currency_id": company.currency_id.id,
+            "period": period,
+            "period_start": start.isoformat(),
+            "departments": departments,
             "kpis": {
                 "to_approve": len(to_approve),
                 "in_approval_amount": sum(in_approval.mapped("amount_total")),
                 "in_approval_count": len(in_approval),
-                "approved_month_amount": sum(approved_month.mapped("committed_amount")),
-                "approved_month_count": len(approved_month),
+                "committed_amount": sum(committed.mapped("committed_amount")),
+                "committed_count": len(committed),
                 "awaiting_receipt": len(awaiting_receipt),
+                "lead_time_hours": round(lead_time, 1),
+                "savings": savings,
                 "budgets_over_alert": len([b for b in budgets if b["usage"] >= alert]),
             },
             "by_state": by_state,
             "spend": spend,
+            "top_vendors": [{"name": name, "amount": amount} for name, amount in top_vendors],
             "budgets": budgets,
             "alert_threshold": alert,
             "recent": recent,

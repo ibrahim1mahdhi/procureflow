@@ -37,7 +37,7 @@ ProcureFlow adds a complete purchase request process on top of Odoo Purchase:
     "demo": ["demo/procureflow_demo.xml"],
     "assets": {
         "web.assets_backend": [
-            "procureflow/static/src/dashboard/**/*",
+            "procureflow/static/src/**/*",
         ],
     },
     "application": True,

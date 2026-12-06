@@ -1,22 +1,23 @@
 import { Component, onMounted, onWillStart, onWillUnmount, useRef, useState } from "@odoo/owl";
 import { loadBundle } from "@web/core/assets";
+import { cookie } from "@web/core/browser/cookie";
+import { getColor } from "@web/core/colors/colors";
 import { formatCurrency } from "@web/core/currency";
 import { deserializeDate } from "@web/core/l10n/dates";
 import { _t } from "@web/core/l10n/translation";
 import { registry } from "@web/core/registry";
 import { useService } from "@web/core/utils/hooks";
 
-const PALETTE = ["#3b82f6", "#22d3ee", "#a78bfa", "#f59e0b", "#10b981", "#f43f5e", "#64748b"];
-const STATE_COLORS = {
-    draft: "#94a3b8",
-    manager_approval: "#3b82f6",
-    director_approval: "#6366f1",
-    approved: "#10b981",
-    sourcing: "#f59e0b",
-    ordered: "#22d3ee",
-    received: "#059669",
-    rejected: "#f43f5e",
-    cancelled: "#cbd5e1",
+const STATE_TONES = {
+    draft: "secondary",
+    manager_approval: "info",
+    director_approval: "info",
+    approved: "success",
+    sourcing: "warning",
+    ordered: "primary",
+    received: "success",
+    rejected: "danger",
+    cancelled: "secondary",
 };
 
 export class ProcureflowDashboard extends Component {
@@ -26,10 +27,15 @@ export class ProcureflowDashboard extends Component {
     setup() {
         this.orm = useService("orm");
         this.action = useService("action");
-        this.state = useState({ data: null });
-        this.spendCanvas = useRef("spendChart");
-        this.stateCanvas = useRef("stateChart");
+        this.colorScheme = cookie.get("color_scheme") === "dark" ? "dark" : "light";
+        this.state = useState({ data: null, period: "year", departmentId: false, loading: true });
+        this.canvases = { spend: useRef("spendChart"), status: useRef("statusChart"), vendors: useRef("vendorChart") };
         this.charts = [];
+        this.periods = [
+            { id: "month", label: _t("Month") },
+            { id: "quarter", label: _t("Quarter") },
+            { id: "year", label: _t("Year") },
+        ];
 
         onWillStart(async () => {
             await loadBundle("web.chartjs_lib");
@@ -40,17 +46,32 @@ export class ProcureflowDashboard extends Component {
     }
 
     async load() {
-        this.state.data = await this.orm.call("procureflow.request", "get_dashboard_data", []);
+        this.state.loading = true;
+        this.state.data = await this.orm.call("procureflow.request", "get_dashboard_data", [], {
+            period: this.state.period,
+            department_id: this.state.departmentId || false,
+        });
+        this.state.loading = false;
     }
 
-    async refresh() {
+    async reload() {
         await this.load();
         this.destroyCharts();
-        this.renderCharts();
+        // Wait for OWL to patch the DOM before drawing on the canvases again.
+        requestAnimationFrame(() => this.renderCharts());
+    }
+
+    setPeriod(period) {
+        this.state.period = period;
+        this.reload();
+    }
+
+    setDepartment(ev) {
+        this.state.departmentId = parseInt(ev.target.value) || false;
+        this.reload();
     }
 
     // ── Formatting ──
-    /** Amount in the company currency, formatted with the user's language (Odoo formatter). */
     money(value, { compact = false } = {}) {
         const currencyId = this.state.data.currency_id;
         if (compact) {
@@ -59,76 +80,103 @@ export class ProcureflowDashboard extends Component {
         return formatCurrency(value || 0, currencyId, { digits: [69, value >= 1000 ? 0 : 2] });
     }
 
-    usageClass(usage) {
+    get leadTime() {
+        const hours = this.state.data.kpis.lead_time_hours;
+        if (!hours) {
+            return "—";
+        }
+        return hours < 48 ? `${hours.toFixed(1)} h` : `${(hours / 24).toFixed(1)} ${_t("days")}`;
+    }
+
+    get periodLabel() {
+        const start = deserializeDate(this.state.data.period_start);
+        return _t("Since %s", start.toFormat("dd MMM yyyy"));
+    }
+
+    stateTone(state) {
+        return STATE_TONES[state] || "secondary";
+    }
+
+    usageTone(usage) {
         if (usage >= 100) {
-            return "bg-danger";
+            return "danger";
         }
-        if (usage >= this.state.data.alert_threshold) {
-            return "bg-warning";
-        }
-        return "bg-success";
+        return usage >= this.state.data.alert_threshold ? "warning" : "success";
     }
 
     barWidth(usage) {
         return Math.min(usage, 100);
     }
 
-    stateColor(state) {
-        return STATE_COLORS[state] || "#94a3b8";
+    avatar(userId) {
+        return `/web/image/res.users/${userId}/avatar_128`;
     }
 
-    // ── Charts ──
+    // ── Charts (Odoo palette, light / dark aware) ──
+    /** Odoo graph-view colors: palette sized to the number of series, so neighbours stay distinct. */
+    color(index, count = 6) {
+        return getColor(index, this.colorScheme, count);
+    }
+
+    chartTheme() {
+        const dark = this.colorScheme === "dark";
+        return { text: dark ? "#d1d5db" : "#4b5563", grid: dark ? "rgba(255,255,255,.08)" : "rgba(0,0,0,.06)" };
+    }
+
     renderCharts() {
         const data = this.state.data;
         if (!data || !window.Chart) {
             return;
         }
-        const textColor = getComputedStyle(document.body).getPropertyValue("--body-color") || "#4a5568";
+        const theme = this.chartTheme();
+        const Chart = window.Chart;
+        const legend = { position: "bottom", labels: { color: theme.text, usePointStyle: true, boxWidth: 8 } };
+        const moneyAxis = {
+            border: { display: false },
+            grid: { color: theme.grid },
+            ticks: { color: theme.text, callback: (v) => this.money(v, { compact: true }) },
+        };
 
-        if (this.spendCanvas.el) {
+        if (this.canvases.spend.el) {
             this.charts.push(
-                new window.Chart(this.spendCanvas.el, {
+                new Chart(this.canvases.spend.el, {
                     type: "bar",
                     data: {
                         labels: data.spend.months.map((iso) => deserializeDate(iso).toFormat("LLL yyyy")),
                         datasets: data.spend.datasets.map((ds, i) => ({
                             ...ds,
-                            backgroundColor: PALETTE[i % PALETTE.length],
-                            borderRadius: 4,
-                            maxBarThickness: 38,
+                            backgroundColor: this.color(i, data.spend.datasets.length),
+                            borderRadius: 6,
+                            maxBarThickness: 36,
                         })),
                     },
                     options: {
                         responsive: true,
                         maintainAspectRatio: false,
                         plugins: {
-                            legend: { position: "bottom", labels: { color: textColor, boxWidth: 12 } },
+                            legend,
                             tooltip: { callbacks: { label: (ctx) => `${ctx.dataset.label}: ${this.money(ctx.raw)}` } },
                         },
                         scales: {
-                            x: { stacked: true, grid: { display: false }, ticks: { color: textColor } },
-                            y: {
-                                stacked: true,
-                                ticks: { color: textColor, callback: (v) => this.money(v, { compact: true }) },
-                                grid: { color: "rgba(148,163,184,0.15)" },
-                            },
+                            x: { stacked: true, grid: { display: false }, ticks: { color: theme.text } },
+                            y: { stacked: true, ...moneyAxis },
                         },
                     },
                 })
             );
         }
 
-        if (this.stateCanvas.el) {
+        if (this.canvases.status.el) {
             const states = data.by_state.filter((s) => s.count > 0);
             this.charts.push(
-                new window.Chart(this.stateCanvas.el, {
+                new Chart(this.canvases.status.el, {
                     type: "doughnut",
                     data: {
                         labels: states.map((s) => s.label),
                         datasets: [
                             {
                                 data: states.map((s) => s.count),
-                                backgroundColor: states.map((s) => this.stateColor(s.state)),
+                                backgroundColor: states.map((_s, i) => this.color(i, states.length)),
                                 borderWidth: 0,
                             },
                         ],
@@ -136,13 +184,40 @@ export class ProcureflowDashboard extends Component {
                     options: {
                         responsive: true,
                         maintainAspectRatio: false,
-                        cutout: "68%",
-                        plugins: { legend: { position: "right", labels: { color: textColor, boxWidth: 12 } } },
+                        cutout: "70%",
+                        plugins: { legend },
                         onClick: (_evt, elements) => {
                             if (elements.length) {
-                                this.openRequests(_t("Requests"), [["state", "=", states[elements[0].index].state]]);
+                                const s = states[elements[0].index];
+                                this.openRequests(s.label, [["state", "=", s.state]]);
                             }
                         },
+                    },
+                })
+            );
+        }
+
+        if (this.canvases.vendors.el && data.top_vendors.length) {
+            this.charts.push(
+                new Chart(this.canvases.vendors.el, {
+                    type: "bar",
+                    data: {
+                        labels: data.top_vendors.map((v) => v.name),
+                        datasets: [
+                            {
+                                data: data.top_vendors.map((v) => v.amount),
+                                backgroundColor: this.color(0),
+                                borderRadius: 6,
+                                maxBarThickness: 18,
+                            },
+                        ],
+                    },
+                    options: {
+                        indexAxis: "y",
+                        responsive: true,
+                        maintainAspectRatio: false,
+                        plugins: { legend: { display: false }, tooltip: { callbacks: { label: (ctx) => this.money(ctx.raw) } } },
+                        scales: { x: moneyAxis, y: { grid: { display: false }, ticks: { color: theme.text } } },
                     },
                 })
             );
@@ -157,6 +232,10 @@ export class ProcureflowDashboard extends Component {
     }
 
     // ── Navigation ──
+    baseDomain() {
+        return this.state.departmentId ? [["department_id", "=", this.state.departmentId]] : [];
+    }
+
     openRequests(name, domain) {
         this.action.doAction({
             type: "ir.actions.act_window",
@@ -164,10 +243,15 @@ export class ProcureflowDashboard extends Component {
             res_model: "procureflow.request",
             views: [
                 [false, "list"],
+                [false, "kanban"],
                 [false, "form"],
             ],
-            domain,
+            domain: [...this.baseDomain(), ...domain],
         });
+    }
+
+    openAllRequests() {
+        this.openRequests(_t("Requests"), []);
     }
 
     openToApprove() {
@@ -178,15 +262,15 @@ export class ProcureflowDashboard extends Component {
         this.openRequests(_t("In Approval"), [["state", "in", ["manager_approval", "director_approval"]]]);
     }
 
-    openAwaitingReceipt() {
-        this.openRequests(_t("Awaiting Receipt"), [["state", "=", "ordered"]]);
+    openCommitted() {
+        this.openRequests(_t("Committed"), [
+            ["state", "in", ["approved", "sourcing", "ordered", "received"]],
+            ["date_request", ">=", this.state.data.period_start],
+        ]);
     }
 
-    openApprovedMonth() {
-        const start = new Date();
-        start.setDate(1);
-        const isoStart = `${start.getFullYear()}-${String(start.getMonth() + 1).padStart(2, "0")}-01 00:00:00`;
-        this.openRequests(_t("Approved This Month"), [["approved_date", ">=", isoStart]]);
+    openAwaitingReceipt() {
+        this.openRequests(_t("Awaiting Receipt"), [["state", "=", "ordered"]]);
     }
 
     openBudgets() {
@@ -202,12 +286,7 @@ export class ProcureflowDashboard extends Component {
     }
 
     newRequest() {
-        this.action.doAction({
-            type: "ir.actions.act_window",
-            res_model: "procureflow.request",
-            views: [[false, "form"]],
-            target: "current",
-        });
+        this.action.doAction({ type: "ir.actions.act_window", res_model: "procureflow.request", views: [[false, "form"]] });
     }
 }
 

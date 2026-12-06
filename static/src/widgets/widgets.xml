@@ -1,0 +1,47 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<templates xml:space="preserve">
+    <t t-name="procureflow.ApprovalSteps">
+        <div class="o_pf_steps d-flex align-items-start w-100 my-3" t-if="state.steps.length">
+            <t t-foreach="state.steps" t-as="step" t-key="step.key">
+                <div t-attf-class="o_pf_step o_pf_step_{{ step.status }} flex-grow-1">
+                    <div class="d-flex align-items-center">
+                        <span class="o_pf_step_dot">
+                            <i t-if="icon(step)" t-attf-class="fa {{ icon(step) }}"/>
+                            <t t-else="" t-esc="step_index + 1"/>
+                        </span>
+                        <span t-if="!step_last" class="o_pf_step_line flex-grow-1"/>
+                    </div>
+                    <div class="o_pf_step_body pe-3">
+                        <div class="o_pf_step_label" t-esc="step.label"/>
+                        <div class="d-flex align-items-center gap-1 small text-muted" t-if="step.user">
+                            <img t-if="step.avatar" t-att-src="step.avatar" class="o_avatar rounded" width="16" height="16" alt=""/>
+                            <span class="text-truncate" t-esc="step.user"/>
+                        </div>
+                        <div class="small text-muted" t-if="step.date" t-esc="formatDate(step.date)"/>
+                    </div>
+                </div>
+            </t>
+        </div>
+    </t>
+
+    <t t-name="procureflow.BudgetGauge">
+        <div class="o_pf_budget_gauge w-100" t-if="hasBudget">
+            <div class="d-flex justify-content-between small mb-1">
+                <span class="text-muted">Budget usage with this request</span>
+                <span t-attf-class="fw-bold {{ usagePct > 100 ? 'text-danger' : '' }}"><t t-esc="usagePct"/>%</span>
+            </div>
+            <div class="progress position-relative overflow-visible" style="height: 10px;">
+                <div class="progress-bar bg-secondary" t-attf-style="width: {{ othersPct }}%"
+                     t-att-title="'Other requests: ' + money(data.budget_committed_others)"/>
+                <div t-attf-class="progress-bar {{ requestTone }}" t-attf-style="width: {{ requestPct }}%"
+                     t-att-title="'This request: ' + money(data.committed_amount)"/>
+                <span t-if="isOver" class="o_pf_gauge_limit" t-attf-style="left: {{ limitPct }}%" title="Budget limit"/>
+            </div>
+            <div class="d-flex flex-wrap gap-3 small text-muted mt-1">
+                <span><i class="fa fa-square text-secondary me-1"/>Others <t t-esc="money(data.budget_committed_others)"/></span>
+                <span><i t-attf-class="fa fa-square me-1 {{ requestTone.replace('bg-', 'text-') }}"/>This request <t t-esc="money(data.committed_amount)"/></span>
+                <span><i class="fa fa-square-o me-1"/>Remaining <t t-esc="money(data.budget_remaining)"/></span>
+            </div>
+        </div>
+    </t>
+</templates>
