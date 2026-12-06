@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <menuitem id="menu_procureflow_root" name="ProcureFlow" web_icon="procureflow,static/description/icon.png"
+              sequence="26" groups="group_procureflow_user,purchase.group_purchase_user"/>
+
+    <menuitem id="menu_procureflow_dashboard" name="Dashboard" parent="menu_procureflow_root"
+              action="action_procureflow_dashboard" sequence="1"
+              groups="group_procureflow_manager,purchase.group_purchase_user"/>
+
+    <menuitem id="menu_procureflow_requests" name="Requests" parent="menu_procureflow_root" sequence="10"/>
+    <menuitem id="menu_procureflow_request_my" name="My Requests" parent="menu_procureflow_requests"
+              action="action_procureflow_request_my" sequence="1"/>
+    <menuitem id="menu_procureflow_request_to_approve" name="To Approve" parent="menu_procureflow_requests"
+              action="action_procureflow_request_to_approve" sequence="2" groups="group_procureflow_manager"/>
+    <menuitem id="menu_procureflow_request_all" name="All Requests" parent="menu_procureflow_requests"
+              action="action_procureflow_request_all" sequence="3"
+              groups="group_procureflow_director,purchase.group_purchase_user"/>
+
+    <menuitem id="menu_procureflow_purchasing" name="Purchasing" parent="menu_procureflow_root" sequence="20"
+              groups="purchase.group_purchase_user"/>
+    <menuitem id="menu_procureflow_to_source" name="To Source" parent="menu_procureflow_purchasing"
+              action="action_procureflow_request_to_source" sequence="1"/>
+
+    <menuitem id="menu_procureflow_budgets" name="Budgets" parent="menu_procureflow_root" sequence="30"
+              action="action_procureflow_budget" groups="group_procureflow_manager"/>
+
+    <menuitem id="menu_procureflow_reporting" name="Reporting" parent="menu_procureflow_root" sequence="40"
+              groups="group_procureflow_manager,purchase.group_purchase_user"/>
+    <menuitem id="menu_procureflow_analysis" name="Requests Analysis" parent="menu_procureflow_reporting"
+              action="action_procureflow_request_analysis" sequence="1"/>
+
+    <menuitem id="menu_procureflow_config" name="Configuration" parent="menu_procureflow_root" sequence="90"
+              groups="group_procureflow_admin"/>
+    <menuitem id="menu_procureflow_settings" name="Settings" parent="menu_procureflow_config"
+              action="action_procureflow_settings" sequence="1" groups="base.group_system"/>
+</odoo>

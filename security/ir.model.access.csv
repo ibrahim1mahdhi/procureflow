@@ -1,0 +1,14 @@
+id,name,model_id:id,group_id:id,perm_read,perm_write,perm_create,perm_unlink
+access_request_user,request.user,model_procureflow_request,group_procureflow_user,1,1,1,1
+access_request_buyer,request.buyer,model_procureflow_request,purchase.group_purchase_user,1,1,0,0
+access_request_line_user,request.line.user,model_procureflow_request_line,group_procureflow_user,1,1,1,1
+access_request_line_buyer,request.line.buyer,model_procureflow_request_line,purchase.group_purchase_user,1,0,0,0
+access_approval_log_user,approval.log.user,model_procureflow_approval_log,group_procureflow_user,1,0,1,0
+access_approval_log_buyer,approval.log.buyer,model_procureflow_approval_log,purchase.group_purchase_user,1,0,0,0
+access_approval_log_admin,approval.log.admin,model_procureflow_approval_log,group_procureflow_admin,1,1,1,1
+access_budget_user,budget.user,model_procureflow_budget,group_procureflow_user,1,0,0,0
+access_budget_buyer,budget.buyer,model_procureflow_budget,purchase.group_purchase_user,1,0,0,0
+access_budget_director,budget.director,model_procureflow_budget,group_procureflow_director,1,1,1,1
+access_rfq_wizard_buyer,rfq.wizard.buyer,model_procureflow_rfq_wizard,purchase.group_purchase_user,1,1,1,1
+access_rfq_wizard_director,rfq.wizard.director,model_procureflow_rfq_wizard,group_procureflow_director,1,1,1,1
+access_reject_wizard_manager,reject.wizard.manager,model_procureflow_reject_wizard,group_procureflow_manager,1,1,1,1

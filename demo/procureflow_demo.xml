@@ -1,0 +1,50 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <!-- Marc Demo manages R&D in the hr demo data: he approves its requests -->
+    <record id="base.user_demo" model="res.users">
+        <field name="group_ids" eval="[(4, ref('procureflow.group_procureflow_manager'))]"/>
+    </record>
+
+    <record id="budget_rd" model="procureflow.budget">
+        <field name="name" eval="'R&amp;D — %s' % DateTime.today().year"/>
+        <field name="department_id" ref="hr.dep_rd"/>
+        <field name="date_from" eval="DateTime.today().replace(month=1, day=1).strftime('%Y-%m-%d')"/>
+        <field name="date_to" eval="DateTime.today().replace(month=12, day=31).strftime('%Y-%m-%d')"/>
+        <field name="amount">60000</field>
+        <field name="state">active</field>
+    </record>
+
+    <record id="budget_sales" model="procureflow.budget">
+        <field name="name" eval="'Sales — %s' % DateTime.today().year"/>
+        <field name="department_id" ref="hr.dep_sales"/>
+        <field name="date_from" eval="DateTime.today().replace(month=1, day=1).strftime('%Y-%m-%d')"/>
+        <field name="date_to" eval="DateTime.today().replace(month=12, day=31).strftime('%Y-%m-%d')"/>
+        <field name="amount">25000</field>
+        <field name="state">active</field>
+    </record>
+
+    <record id="budget_management" model="procureflow.budget">
+        <field name="name" eval="'Management — %s' % DateTime.today().year"/>
+        <field name="department_id" ref="hr.dep_management"/>
+        <field name="date_from" eval="DateTime.today().replace(month=1, day=1).strftime('%Y-%m-%d')"/>
+        <field name="date_to" eval="DateTime.today().replace(month=12, day=31).strftime('%Y-%m-%d')"/>
+        <field name="amount">15000</field>
+        <field name="state">active</field>
+    </record>
+
+    <record id="request_rd_desks" model="procureflow.request">
+        <field name="title">Desks for the new R&amp;D team</field>
+        <field name="requester_id" ref="base.user_demo"/>
+        <field name="department_id" ref="hr.dep_rd"/>
+        <field name="justification">Four developers join the team next month.</field>
+        <field name="line_ids" eval="[Command.create({'product_id': ref('product.product_product_4'), 'quantity': 4})]"/>
+    </record>
+
+    <record id="request_rd_cabinets" model="procureflow.request">
+        <field name="title">Storage cabinets</field>
+        <field name="priority">1</field>
+        <field name="requester_id" ref="base.user_demo"/>
+        <field name="department_id" ref="hr.dep_rd"/>
+        <field name="line_ids" eval="[Command.create({'product_id': ref('product.product_product_6'), 'quantity': 2})]"/>
+    </record>
+</odoo>

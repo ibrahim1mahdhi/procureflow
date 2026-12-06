@@ -1,0 +1,50 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <record id="purchase_order_form_procureflow" model="ir.ui.view">
+        <field name="name">purchase.order.form.procureflow</field>
+        <field name="model">purchase.order</field>
+        <field name="inherit_id" ref="purchase.purchase_order_form"/>
+        <field name="arch" type="xml">
+            <xpath expr="//header/button[@name='button_confirm'][1]" position="before">
+                <button name="action_procureflow_select_offer" type="object" string="Select this Offer" class="btn-primary"
+                        invisible="not procureflow_request_id or state not in ('draft', 'sent')"/>
+            </xpath>
+            <xpath expr="//field[@name='partner_ref']" position="after">
+                <field name="procureflow_request_id" invisible="not procureflow_request_id"/>
+                <field name="procureflow_selected" invisible="not procureflow_selected"/>
+            </xpath>
+        </field>
+    </record>
+
+    <record id="purchase_order_search_procureflow" model="ir.ui.view">
+        <field name="name">purchase.order.search.procureflow</field>
+        <field name="model">purchase.order</field>
+        <field name="inherit_id" ref="purchase.purchase_order_view_search"/>
+        <field name="arch" type="xml">
+            <xpath expr="//search" position="inside">
+                <field name="procureflow_request_id"/>
+                <filter name="from_request" string="From Purchase Request" domain="[('procureflow_request_id', '!=', False)]"/>
+            </xpath>
+        </field>
+    </record>
+
+    <!-- Comparison of the offers received for one request: one group per vendor (group total = offer total) -->
+    <record id="purchase_order_line_comparison_list" model="ir.ui.view">
+        <field name="name">purchase.order.line.comparison.list</field>
+        <field name="model">purchase.order.line</field>
+        <field name="priority">100</field>
+        <field name="arch" type="xml">
+            <list create="0" edit="0" delete="0" default_order="price_subtotal">
+                <field name="partner_id" string="Vendor"/>
+                <field name="order_id" string="RFQ"/>
+                <field name="product_id"/>
+                <field name="product_qty" string="Qty"/>
+                <field name="price_unit" string="Unit Price"/>
+                <field name="price_subtotal" string="Subtotal"/>
+                <field name="date_planned" string="Delivery"/>
+                <field name="currency_id" column_invisible="1"/>
+                <field name="state" widget="badge" optional="show"/>
+            </list>
+        </field>
+    </record>
+</odoo>

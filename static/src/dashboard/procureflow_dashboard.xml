@@ -1,0 +1,133 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<templates xml:space="preserve">
+    <t t-name="procureflow.Dashboard">
+        <div class="o_procureflow_dashboard o_action h-100 overflow-auto">
+            <div class="container-fluid py-4 px-lg-5" t-if="state.data">
+                <!-- Header -->
+                <div class="d-flex flex-wrap align-items-center justify-content-between gap-3 mb-4">
+                    <div>
+                        <h1 class="h3 mb-1">Procurement Overview</h1>
+                        <p class="text-muted mb-0">Purchase requests, approvals and departmental budgets</p>
+                    </div>
+                    <div class="d-flex gap-2">
+                        <button class="btn btn-light" t-on-click="refresh" title="Refresh"><i class="fa fa-refresh"/></button>
+                        <button class="btn btn-primary" t-on-click="newRequest"><i class="fa fa-plus me-1"/> New Request</button>
+                    </div>
+                </div>
+
+                <!-- KPIs -->
+                <div class="row g-3 mb-4">
+                    <div class="col-sm-6 col-xl">
+                        <div class="o_pf_kpi o_pf_kpi_primary" role="button" t-on-click="openToApprove">
+                            <div class="o_pf_kpi_icon"><i class="fa fa-check-square-o"/></div>
+                            <div class="o_pf_kpi_value" t-esc="state.data.kpis.to_approve"/>
+                            <div class="o_pf_kpi_label">Waiting for my approval</div>
+                        </div>
+                    </div>
+                    <div class="col-sm-6 col-xl">
+                        <div class="o_pf_kpi" role="button" t-on-click="openInApproval">
+                            <div class="o_pf_kpi_icon"><i class="fa fa-hourglass-half"/></div>
+                            <div class="o_pf_kpi_value" t-esc="money(state.data.kpis.in_approval_amount)"/>
+                            <div class="o_pf_kpi_label"><t t-esc="state.data.kpis.in_approval_count"/> request(s) in approval</div>
+                        </div>
+                    </div>
+                    <div class="col-sm-6 col-xl">
+                        <div class="o_pf_kpi" role="button" t-on-click="openApprovedMonth">
+                            <div class="o_pf_kpi_icon"><i class="fa fa-thumbs-o-up"/></div>
+                            <div class="o_pf_kpi_value" t-esc="money(state.data.kpis.approved_month_amount)"/>
+                            <div class="o_pf_kpi_label"><t t-esc="state.data.kpis.approved_month_count"/> approved this month</div>
+                        </div>
+                    </div>
+                    <div class="col-sm-6 col-xl">
+                        <div class="o_pf_kpi" role="button" t-on-click="openAwaitingReceipt">
+                            <div class="o_pf_kpi_icon"><i class="fa fa-truck"/></div>
+                            <div class="o_pf_kpi_value" t-esc="state.data.kpis.awaiting_receipt"/>
+                            <div class="o_pf_kpi_label">Ordered, awaiting receipt</div>
+                        </div>
+                    </div>
+                    <div class="col-sm-6 col-xl">
+                        <div t-attf-class="o_pf_kpi {{ state.data.kpis.budgets_over_alert ? 'o_pf_kpi_danger' : '' }}"
+                             role="button" t-on-click="openBudgets">
+                            <div class="o_pf_kpi_icon"><i class="fa fa-exclamation-triangle"/></div>
+                            <div class="o_pf_kpi_value" t-esc="state.data.kpis.budgets_over_alert"/>
+                            <div class="o_pf_kpi_label">Budget(s) over <t t-esc="state.data.alert_threshold"/>%</div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Charts -->
+                <div class="row g-3 mb-4">
+                    <div class="col-xl-8">
+                        <div class="o_pf_card h-100">
+                            <div class="o_pf_card_title">Committed spend by department · last 6 months</div>
+                            <div class="o_pf_chart"><canvas t-ref="spendChart"/></div>
+                        </div>
+                    </div>
+                    <div class="col-xl-4">
+                        <div class="o_pf_card h-100">
+                            <div class="o_pf_card_title">Requests by status</div>
+                            <div class="o_pf_chart"><canvas t-ref="stateChart"/></div>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="row g-3">
+                    <!-- Budgets -->
+                    <div class="col-xl-6">
+                        <div class="o_pf_card h-100">
+                            <div class="o_pf_card_title d-flex justify-content-between">
+                                <span>Active budgets</span>
+                                <a href="#" class="small" t-on-click.prevent="openBudgets">View all</a>
+                            </div>
+                            <div t-if="!state.data.budgets.length" class="text-muted py-4 text-center">No active budget.</div>
+                            <div t-foreach="state.data.budgets" t-as="budget" t-key="budget.id"
+                                 class="o_pf_budget" role="button" t-on-click="() => this.openBudget(budget.id)">
+                                <div class="d-flex justify-content-between mb-1">
+                                    <span class="fw-semibold" t-esc="budget.department"/>
+                                    <span class="text-muted small">
+                                        <t t-esc="money(budget.consumed)"/> / <t t-esc="money(budget.amount)"/>
+                                    </span>
+                                </div>
+                                <div class="progress" style="height: 8px;">
+                                    <div t-attf-class="progress-bar {{ usageClass(budget.usage) }}"
+                                         t-attf-style="width: {{ barWidth(budget.usage) }}%"/>
+                                </div>
+                                <div class="d-flex justify-content-between small mt-1">
+                                    <span class="text-muted" t-esc="budget.name"/>
+                                    <span t-attf-class="fw-semibold {{ budget.usage >= 100 ? 'text-danger' : '' }}"><t t-esc="budget.usage"/>%</span>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Recent requests -->
+                    <div class="col-xl-6">
+                        <div class="o_pf_card h-100">
+                            <div class="o_pf_card_title">Recent requests</div>
+                            <div t-if="!state.data.recent.length" class="text-muted py-4 text-center">No request yet.</div>
+                            <table t-else="" class="table table-hover table-sm align-middle mb-0">
+                                <tbody>
+                                    <tr t-foreach="state.data.recent" t-as="req" t-key="req.id" role="button"
+                                        t-on-click="() => this.openRequest(req.id)">
+                                        <td class="text-nowrap">
+                                            <i t-if="req.priority === '1'" class="fa fa-star text-warning me-1" title="Urgent"/>
+                                            <span class="fw-semibold" t-esc="req.name"/>
+                                        </td>
+                                        <td class="text-truncate" style="max-width: 220px;">
+                                            <div t-esc="req.title"/>
+                                            <div class="text-muted small" t-esc="req.department"/>
+                                        </td>
+                                        <td class="text-end text-nowrap" t-esc="money(req.amount)"/>
+                                        <td class="text-end">
+                                            <span class="o_pf_state" t-attf-style="--pf-state: {{ stateColor(req.state) }}" t-esc="req.state_label"/>
+                                        </td>
+                                    </tr>
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </t>
+</templates>

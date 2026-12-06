@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <record id="res_config_settings_view_form_procureflow" model="ir.ui.view">
+        <field name="name">res.config.settings.view.form.procureflow</field>
+        <field name="model">res.config.settings</field>
+        <field name="inherit_id" ref="base.res_config_settings_view_form"/>
+        <field name="arch" type="xml">
+            <xpath expr="//form" position="inside">
+                <app data-string="ProcureFlow" string="ProcureFlow" name="procureflow" groups="procureflow.group_procureflow_admin">
+                    <block title="Approvals" name="procureflow_approvals">
+                        <setting id="procureflow_threshold" company_dependent="1"
+                                 string="Director approval threshold"
+                                 help="Requests at or above this amount need a director approval after the manager.">
+                            <field name="procureflow_director_threshold"/>
+                        </setting>
+                    </block>
+                    <block title="Budgets" name="procureflow_budgets">
+                        <setting id="procureflow_policy" company_dependent="1"
+                                 string="When a request exceeds the budget"
+                                 help="Block it, or allow it with a written justification and a director approval.">
+                            <field name="procureflow_budget_policy" widget="radio"/>
+                        </setting>
+                        <setting id="procureflow_alert" company_dependent="1"
+                                 string="Budget alert threshold (%)"
+                                 help="Department managers get an activity when the budget usage reaches this percentage.">
+                            <field name="procureflow_budget_alert_threshold"/>
+                        </setting>
+                    </block>
+                </app>
+            </xpath>
+        </field>
+    </record>
+
+    <record id="action_procureflow_settings" model="ir.actions.act_window">
+        <field name="name">Settings</field>
+        <field name="res_model">res.config.settings</field>
+        <field name="view_mode">form</field>
+        <field name="context">{'module': 'procureflow', 'bin_size': False}</field>
+    </record>
+</odoo>

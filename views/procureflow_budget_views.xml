@@ -1,0 +1,90 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <record id="procureflow_budget_view_list" model="ir.ui.view">
+        <field name="name">procureflow.budget.list</field>
+        <field name="model">procureflow.budget</field>
+        <field name="arch" type="xml">
+            <list decoration-muted="state == 'closed'">
+                <field name="name"/>
+                <field name="department_id"/>
+                <field name="date_from"/>
+                <field name="date_to"/>
+                <field name="amount" widget="monetary" sum="Total"/>
+                <field name="consumed_amount" widget="monetary"/>
+                <field name="remaining_amount" widget="monetary"
+                       decoration-danger="remaining_amount &lt; 0"/>
+                <field name="usage_percent" widget="progressbar" string="Usage"/>
+                <field name="currency_id" column_invisible="1"/>
+                <field name="state" widget="badge" decoration-success="state == 'active'" decoration-muted="state == 'closed'"/>
+            </list>
+        </field>
+    </record>
+
+    <record id="procureflow_budget_view_form" model="ir.ui.view">
+        <field name="name">procureflow.budget.form</field>
+        <field name="model">procureflow.budget</field>
+        <field name="arch" type="xml">
+            <form>
+                <header>
+                    <button name="action_activate" type="object" string="Activate" class="btn-primary" invisible="state != 'draft'"/>
+                    <button name="action_close" type="object" string="Close" invisible="state != 'active'"/>
+                    <button name="action_reset_draft" type="object" string="Reset to Draft" invisible="state == 'draft'"/>
+                    <field name="state" widget="statusbar"/>
+                </header>
+                <sheet>
+                    <div class="oe_button_box" name="button_box">
+                        <button name="action_view_requests" type="object" class="oe_stat_button" icon="fa-list">
+                            <field name="request_count" widget="statinfo" string="Requests"/>
+                        </button>
+                    </div>
+                    <div class="oe_title">
+                        <h1><field name="name" placeholder="e.g. IT — 2026" readonly="state == 'closed'"/></h1>
+                    </div>
+                    <group>
+                        <group>
+                            <field name="department_id" readonly="state != 'draft'"/>
+                            <field name="date_from" readonly="state != 'draft'"/>
+                            <field name="date_to" readonly="state != 'draft'"/>
+                            <field name="company_id" groups="base.group_multi_company" readonly="state != 'draft'"/>
+                        </group>
+                        <group>
+                            <field name="amount" widget="monetary" readonly="state == 'closed'"/>
+                            <field name="consumed_amount" widget="monetary"/>
+                            <field name="remaining_amount" widget="monetary"/>
+                            <field name="usage_percent" widget="progressbar"/>
+                            <field name="currency_id" invisible="1"/>
+                        </group>
+                    </group>
+                </sheet>
+                <chatter/>
+            </form>
+        </field>
+    </record>
+
+    <record id="procureflow_budget_view_search" model="ir.ui.view">
+        <field name="name">procureflow.budget.search</field>
+        <field name="model">procureflow.budget</field>
+        <field name="arch" type="xml">
+            <search>
+                <field name="name"/>
+                <field name="department_id"/>
+                <filter name="active_budgets" string="Active" domain="[('state', '=', 'active')]"/>
+                <filter name="closed" string="Closed" domain="[('state', '=', 'closed')]"/>
+                <group>
+                    <filter name="group_department" string="Department" context="{'group_by': 'department_id'}"/>
+                </group>
+            </search>
+        </field>
+    </record>
+
+    <record id="action_procureflow_budget" model="ir.actions.act_window">
+        <field name="name">Budgets</field>
+        <field name="res_model">procureflow.budget</field>
+        <field name="view_mode">list,form</field>
+        <field name="context">{'search_default_active_budgets': 1}</field>
+        <field name="help" type="html">
+            <p class="o_view_nocontent_smiling_face">Define a budget per department</p>
+            <p>Approved requests and confirmed orders consume the budget of their department.</p>
+        </field>
+    </record>
+</odoo>

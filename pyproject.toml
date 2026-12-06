@@ -1,0 +1,20 @@
+# Lint/format configuration (ruff), following the usual Odoo / OCA conventions.
+[tool.ruff]
+line-length = 120
+target-version = "py312"
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "B", "UP", "I"]
+
+[tool.ruff.lint.per-file-ignores]
+"__init__.py" = ["F401"]          # Odoo loads modules through package imports
+"__manifest__.py" = ["B018"]      # the manifest is a bare dict literal
+"tools/showcase_data.py" = ["F821"]  # `env` is injected by `odoo shell`
+
+[tool.ruff.lint.isort]
+section-order = ["future", "standard-library", "third-party", "odoo", "odoo-addons", "first-party", "local-folder"]
+force-sort-within-sections = true
+
+[tool.ruff.lint.isort.sections]
+odoo = ["odoo"]
+odoo-addons = ["odoo.addons"]

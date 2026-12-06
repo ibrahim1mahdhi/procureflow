@@ -1,0 +1,90 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <record id="res_groups_privilege_procureflow" model="res.groups.privilege">
+        <field name="name">ProcureFlow</field>
+        <field name="sequence">9</field>
+        <field name="category_id" ref="base.module_category_supply_chain"/>
+    </record>
+
+    <record id="group_procureflow_user" model="res.groups">
+        <field name="name">Requester</field>
+        <field name="sequence">10</field>
+        <field name="privilege_id" ref="res_groups_privilege_procureflow"/>
+        <field name="implied_ids" eval="[(4, ref('base.group_user'))]"/>
+        <field name="comment">Creates purchase requests and follows their status.</field>
+    </record>
+
+    <record id="group_procureflow_manager" model="res.groups">
+        <field name="name">Approver</field>
+        <field name="sequence">20</field>
+        <field name="privilege_id" ref="res_groups_privilege_procureflow"/>
+        <field name="implied_ids" eval="[(4, ref('group_procureflow_user'))]"/>
+        <field name="comment">Department managers: approve the requests of the departments they manage.</field>
+    </record>
+
+    <record id="group_procureflow_director" model="res.groups">
+        <field name="name">Director</field>
+        <field name="sequence">30</field>
+        <field name="privilege_id" ref="res_groups_privilege_procureflow"/>
+        <field name="implied_ids" eval="[(4, ref('group_procureflow_manager'))]"/>
+        <field name="comment">Approves requests above the threshold and budget exceptions; manages budgets.</field>
+    </record>
+
+    <record id="group_procureflow_admin" model="res.groups">
+        <field name="name">Administrator</field>
+        <field name="sequence">40</field>
+        <field name="privilege_id" ref="res_groups_privilege_procureflow"/>
+        <field name="implied_ids" eval="[(4, ref('group_procureflow_director'))]"/>
+        <field name="user_ids" eval="[(4, ref('base.user_root')), (4, ref('base.user_admin'))]"/>
+    </record>
+
+    <!-- Requesters: own requests, plus the requests they have to approve as department manager -->
+    <record id="rule_request_user" model="ir.rule">
+        <field name="name">Purchase request: own or managed</field>
+        <field name="model_id" ref="model_procureflow_request"/>
+        <field name="domain_force">['|', ('requester_id', '=', user.id), ('manager_user_id', '=', user.id)]</field>
+        <field name="groups" eval="[(4, ref('group_procureflow_user'))]"/>
+    </record>
+
+    <record id="rule_request_director" model="ir.rule">
+        <field name="name">Purchase request: all (directors)</field>
+        <field name="model_id" ref="model_procureflow_request"/>
+        <field name="domain_force">[(1, '=', 1)]</field>
+        <field name="groups" eval="[(4, ref('group_procureflow_director'))]"/>
+    </record>
+
+    <!-- Buyers process every approved request -->
+    <record id="rule_request_purchase_user" model="ir.rule">
+        <field name="name">Purchase request: all (buyers)</field>
+        <field name="model_id" ref="model_procureflow_request"/>
+        <field name="domain_force">[(1, '=', 1)]</field>
+        <field name="groups" eval="[(4, ref('purchase.group_purchase_user'))]"/>
+    </record>
+
+    <record id="rule_request_line_user" model="ir.rule">
+        <field name="name">Purchase request line: follows the request</field>
+        <field name="model_id" ref="model_procureflow_request_line"/>
+        <field name="domain_force">['|', ('request_id.requester_id', '=', user.id), ('request_id.manager_user_id', '=', user.id)]</field>
+        <field name="groups" eval="[(4, ref('group_procureflow_user'))]"/>
+    </record>
+
+    <record id="rule_request_line_all" model="ir.rule">
+        <field name="name">Purchase request line: all</field>
+        <field name="model_id" ref="model_procureflow_request_line"/>
+        <field name="domain_force">[(1, '=', 1)]</field>
+        <field name="groups" eval="[(4, ref('group_procureflow_director')), (4, ref('purchase.group_purchase_user'))]"/>
+    </record>
+
+    <!-- Multi-company -->
+    <record id="rule_request_company" model="ir.rule">
+        <field name="name">Purchase request: multi-company</field>
+        <field name="model_id" ref="model_procureflow_request"/>
+        <field name="domain_force">[('company_id', 'in', company_ids)]</field>
+    </record>
+
+    <record id="rule_budget_company" model="ir.rule">
+        <field name="name">Budget: multi-company</field>
+        <field name="model_id" ref="model_procureflow_budget"/>
+        <field name="domain_force">[('company_id', 'in', company_ids)]</field>
+    </record>
+</odoo>
