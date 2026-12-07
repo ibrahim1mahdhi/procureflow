@@ -4,6 +4,8 @@ A purchase request and approval process on top of Odoo Purchase: departmental re
 
 Works on **Odoo 19 Community and Enterprise** (depends only on `purchase_stock`, `hr`, `mail`).
 
+![Dashboard](docs/screenshots/dashboard.webp)
+
 ## Business process
 
 ```mermaid
@@ -47,9 +49,18 @@ stateDiagram-v2
 - **Approvals**: activities scheduled for the right approver, closed with feedback; rejection wizard with mandatory reason; requester notified.
 - **Budgets** per department and period: consumed / remaining / usage %, overlap protection, alert activity, list with progress bars.
 - **Sourcing**: RFQ wizard (vendors preselected from the products' best sellers), comparison view grouped by vendor, one-click offer selection.
-- **Dashboard** (OWL + Chart.js): KPIs (to approve, in approval, approved this month, awaiting receipt, budgets over threshold), committed spend by department over 6 months, requests by status, budget gauges, recent requests — all clickable.
+- **Dashboard** (OWL + Chart.js, Odoo palette, light/dark): period (month / quarter / year) and department filters; KPIs (to approve, in approval, committed, average approval time, savings vs. the most expensive competing offer, awaiting receipt); committed spend by department over 6 months, requests by status, top vendors, budget usage, recent requests — all clickable.
+- **Native Odoo UI**: counter banner on the request list and kanban (my requests / to approve, each tile applies the matching filter), approval stepper and budget gauge on the request form, kanban cards coloured by budget status, budget kanban with usage bars.
 - **Reporting**: kanban by status, pivot and graph views, PDF request with **QR code** and approval history.
 - **Security**: groups *Requester → Approver → Director → Administrator*; record rules (requesters see their requests, managers those of the departments they manage, directors and buyers everything); multi-company rules.
+
+## Screenshots
+
+| Requests (list + counters) | Requests (kanban) |
+|---|---|
+| ![List](docs/screenshots/requests-list.webp) | ![Kanban](docs/screenshots/requests-kanban.webp) |
+| **Request form: approval stepper and budget gauge** | **Budgets** |
+| ![Form](docs/screenshots/request-form.webp) | ![Budgets](docs/screenshots/budgets.webp) |
 
 ## Installation
 
@@ -64,7 +75,7 @@ Then: *Settings → ProcureFlow* (threshold, budget policy, alert %), *ProcureFl
 
 ## Tests
 
-32 automated tests (workflow, permissions, record rules, budgets, purchase integration, partial receipts, dashboard):
+36 automated tests (workflow, permissions, record rules, budgets, purchase integration, partial receipts, dashboard, counters, approval steps):
 
 ```bash
 odoo -d test_db -i procureflow --test-tags /procureflow --stop-after-init
